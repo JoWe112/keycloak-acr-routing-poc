@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
 ### Added
 - GitHub Actions CI workflow that runs the provider integration test on pushes to `main` and on
   pull requests that touch the provider, the realm or the workflow. (#7)
@@ -53,6 +55,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `auth-flow-enforcer`), the `require-passkey-enrolment` authenticator, realm import,
   docker-compose setup, Postman collection, smoke tests and integration test.
 
-[Unreleased]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/JoWe112/keycloak-acr-routing-poc/releases/tag/v1.1.0
