@@ -1,0 +1,42 @@
+# Weekly dependency update PRs. Commit prefixes follow Conventional Commits.
+#
+# Keycloak must move in lockstep: keycloak.version and keycloak.image in
+# providers-src/pom.xml, plus the image in docker-compose.yml. Dependabot can't
+# update all three in one PR (and never touches keycloak.image, a plain string),
+# so a Keycloak bump from either ecosystem has to be finished by hand. See
+# "Updating Keycloak" in the README.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: maven
+    directory: /providers-src
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # The provider compiles against these and they must match the running server.
+      keycloak:
+        patterns: ["org.keycloak:*"]
+      test-and-build:
+        patterns: ["*"]
+        exclude-patterns: ["org.keycloak:*"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
