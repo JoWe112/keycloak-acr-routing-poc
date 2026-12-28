@@ -22,6 +22,21 @@
         <testcontainers-keycloak.version>4.4.1</testcontainers-keycloak.version>
     </properties>
 
+    <!-- Keep every Jackson module on one version. Keycloak's provided jars pull in an
+         older jackson-annotations, which breaks a newer jackson-databind at test time
+         (NoClassDefFoundError: JsonSerializeAs). The BOM aligns them all. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <dependency>
             <groupId>org.keycloak</groupId>
@@ -64,7 +79,6 @@
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>${jackson.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
