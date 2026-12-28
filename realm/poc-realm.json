@@ -2608,7 +2608,7 @@
     {
       "id": "0f74744d-b2e6-41a2-87a2-d9d1dc40767a",
       "alias": "pk-no",
-      "description": "no passkey -> password + create passkey",
+      "description": "no passkey -> deny (enrol via the Account Console or kc_action after a low login)",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -2623,19 +2623,11 @@
           "userSetupAllowed": false
         },
         {
-          "authenticatorConfig": "pk-amr-pwd",
-          "authenticator": "auth-password-form",
+          "authenticatorConfig": "pk-no-deny",
+          "authenticator": "deny-access-authenticator",
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
           "priority": 1,
-          "autheticatorFlow": false,
-          "userSetupAllowed": false
-        },
-        {
-          "authenticator": "require-passkey-enrolment",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 2,
           "autheticatorFlow": false,
           "userSetupAllowed": false
         }
@@ -2846,14 +2838,6 @@
       }
     },
     {
-      "id": "1d5f3dad-f6af-48bb-afbb-e3d8b6292a9f",
-      "alias": "pk-amr-pwd",
-      "config": {
-        "default.reference.value": "pwd",
-        "default.reference.maxAge": "36000"
-      }
-    },
-    {
       "id": "1a3c24b9-31d7-49fe-a369-c3d719374196",
       "alias": "pk-no-cond",
       "config": {
@@ -2866,6 +2850,13 @@
       "alias": "review profile config",
       "config": {
         "update.profile.on.first.login": "missing"
+      }
+    },
+    {
+      "id": "fd66c0d9-8fc0-4392-af52-d88ea949fbee",
+      "alias": "pk-no-deny",
+      "config": {
+        "denyErrorMessage": "No passkey is registered for this account. Sign in with your password, add a passkey under Account > Signing in, then try again."
       }
     }
   ],

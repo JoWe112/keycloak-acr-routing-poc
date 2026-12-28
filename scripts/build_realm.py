@@ -6,8 +6,7 @@ Source of truth for the realm. Talks to the Keycloak Admin REST API using only
 the Python standard library. Deletes and recreates the `poc` realm each run, so
 the result is deterministic.
 
-Prereqs: `docker compose up -d` (Keycloak healthy on http://localhost:8080) with
-the custom provider JAR mounted (see providers/ and docker-compose.yml).
+Prereqs: `docker compose up -d` (Keycloak healthy on http://localhost:8080).
 Usage:   python3 scripts/build_realm.py
 Env:     KC_URL (default http://localhost:8080), KC_ADMIN, KC_ADMIN_PASSWORD
 
@@ -16,12 +15,12 @@ ACR-driven method selection is done NATIVELY (Keycloak 26.2+ client policies:
 flows by the requested ACR:
 
   loa/low  -> flow-password   (username + password)
-  loa/high -> flow-passkey    (identity-first passkey; passkey-less -> password + enrol)
+  loa/high -> flow-passkey    (identity-first passkey; passkey-less -> denied)
   loa/x509 -> flow-x509       (X.509 client certificate; also the client's default ACR)
 
 Client `postman-cumulative` keeps the built-in cumulative `conditional-level-of-authentication`
 flow (loa/low -> password; default -> password THEN passkey) as a contrast, and is NOT
-tagged for routing so the policies skip it. The only custom SPI is `require-passkey-enrolment`.
+tagged for routing so the policies skip it. No custom SPI: everything is stock Keycloak.
 Both clients carry the realm ACR->LoA map and the built-in AMR protocol mapper (`amr`).
 """
 import json
@@ -46,6 +45,9 @@ ACR_X509 = "http://example.com/loa/x509"
 
 AMR_PWD = "pwd"
 AMR_PASSKEY = "hwk"
+# Shown by Deny access when a passkey-less user takes the loa/high path.
+PK_DENY_MESSAGE = ("No passkey is registered for this account. Sign in with your password, add a passkey "
+                   "under Account > Signing in, then try again.")
 AMR_X509 = "x509"
 X509_PROVIDER = "auth-x509-client-username-form"
 LOA_MAX_AGE = "0"     # 0 => re-evaluate every request (clean demo of both paths)
@@ -220,7 +222,13 @@ def build_password_flow():
 
 
 def build_passkey_flow():
-    """flow-passkey: identity-first passkey; passkey-less users verify with password + enrol."""
+    """flow-passkey: identity-first passkey only. Passkey-less users are denied.
+
+    No password fallback and no enrolment here: this flow is stamped LoA 2
+    (loa/high), so anything that completes it must have used a passkey. Users
+    create a passkey through stock Keycloak instead (the Account Console, or
+    kc_action=webauthn-register-passwordless after a loa/low login).
+    """
     forms = new_top_flow(FLOW_PASSKEY, "ACR routing target: identity-first passkey")
     uname = add_execution(forms, "auth-username-form")
     set_requirement(uname, "REQUIRED")
@@ -232,17 +240,15 @@ def build_passkey_flow():
     wa = add_execution("pk-has", "webauthn-authenticator-passwordless")
     set_requirement(wa, "REQUIRED")
     amr_config(wa, "pk-amr-hwk", AMR_PASSKEY)
-    # No passkey -> verify with password, then offer to create one.
-    no_pk = add_subflow(forms, "pk-no", "no passkey -> password + create passkey")
+    # No passkey -> deny with a hint on how to enrol.
+    no_pk = add_subflow(forms, "pk-no", "no passkey -> deny (enrol via the Account Console or kc_action after a low login)")
     set_requirement(no_pk, "CONDITIONAL")
     sfe = add_execution("pk-no", "conditional-sub-flow-executed")
     set_requirement(sfe, "REQUIRED")
     set_config(sfe, "pk-no-cond", {"flow_to_check": "pk-has", "check_result": "not-executed"})
-    pwv = add_execution("pk-no", "auth-password-form")
-    set_requirement(pwv, "REQUIRED")
-    amr_config(pwv, "pk-amr-pwd", AMR_PWD)
-    enrol = add_execution("pk-no", "require-passkey-enrolment")
-    set_requirement(enrol, "REQUIRED")
+    deny = add_execution("pk-no", "deny-access-authenticator")
+    set_requirement(deny, "REQUIRED")
+    set_config(deny, "pk-no-deny", {"denyErrorMessage": PK_DENY_MESSAGE})
 
 
 def build_x509_flow():

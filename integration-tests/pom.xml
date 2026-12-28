@@ -5,26 +5,26 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>it.westlund.kc</groupId>
-    <artifactId>keycloak-poc-providers</artifactId>
-    <version>1.2.1</version>
+    <artifactId>keycloak-acr-routing-it</artifactId>
+    <version>2.0.0</version>
     <packaging>jar</packaging>
-    <name>Keycloak PoC providers (passkey enrolment)</name>
+    <name>Keycloak ACR routing PoC: integration tests</name>
+    <!-- Test-only module: there is no custom Keycloak code. It boots the pinned
+         Keycloak image with ../realm/poc-realm.json and drives real logins. -->
 
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- Must match the running Keycloak version. keycloak.image is the image the
-             integration test boots: same version, same digest as docker-compose.yml. -->
-        <keycloak.version>26.8.4</keycloak.version>
+        <!-- The image the integration test boots: same tag and digest as docker-compose.yml. -->
         <keycloak.image>quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165</keycloak.image>
         <junit.version>6.1.3</junit.version>
         <jackson.version>2.23.1</jackson.version>
         <testcontainers-keycloak.version>4.4.1</testcontainers-keycloak.version>
     </properties>
 
-    <!-- Keep every Jackson module on one version. Keycloak's provided jars pull in an
-         older jackson-annotations, which breaks a newer jackson-databind at test time
-         (NoClassDefFoundError: JsonSerializeAs). The BOM aligns them all. -->
+    <!-- Keep every Jackson module on one version. Transitive dependencies (e.g. the
+         Keycloak admin client) can pull in an older jackson-annotations, which breaks
+         a newer jackson-databind at test time (NoClassDefFoundError). The BOM aligns them. -->
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -38,32 +38,8 @@
     </dependencyManagement>
 
     <dependencies>
-        <dependency>
-            <groupId>org.keycloak</groupId>
-            <artifactId>keycloak-core</artifactId>
-            <version>${keycloak.version}</version>
-            <scope>provided</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.keycloak</groupId>
-            <artifactId>keycloak-server-spi</artifactId>
-            <version>${keycloak.version}</version>
-            <scope>provided</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.keycloak</groupId>
-            <artifactId>keycloak-server-spi-private</artifactId>
-            <version>${keycloak.version}</version>
-            <scope>provided</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.keycloak</groupId>
-            <artifactId>keycloak-services</artifactId>
-            <version>${keycloak.version}</version>
-            <scope>provided</scope>
-        </dependency>
 
-        <!-- Integration test: real Keycloak container with this provider mounted. -->
+        <!-- Integration test: a real Keycloak container with the realm imported. -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -84,7 +60,6 @@
     </dependencies>
 
     <build>
-        <finalName>keycloak-poc-providers</finalName>
 
         <!-- Import the real realm file from ../realm onto the test classpath
              (no duplication) so the IT boots Keycloak with the actual artifact. -->
@@ -101,6 +76,15 @@
         </testResources>
 
         <plugins>
+            <plugin>
+                <!-- No main code, so there is nothing to package. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <configuration>
+                    <skipIfEmpty>true</skipIfEmpty>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>

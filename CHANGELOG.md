@@ -6,6 +6,30 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+- **The `loa/high` (passkey) path no longer issues `acr=…/loa/high` after a password alone.** A
+  passkey-less user used to verify with a password, was made to register a passkey, and then got
+  `acr=…/loa/high`, `amr=["pwd"]`. Someone with a stolen password could register their own passkey
+  that way. Passkey-less users are now **denied** on `loa/high`. (#24)
+
+### Removed
+- **BREAKING:** the custom `require-passkey-enrolment` authenticator, its jar
+  (`providers/keycloak-poc-providers.jar`) and `scripts/build-provider.sh`. The PoC is now stock
+  Keycloak configuration only. A realm that still references the provider must drop it from its
+  flows *before* the jar is removed. (#24)
+
+### Changed
+- `flow-passkey` → `pk-no` is now `Condition - sub-flow executed` + the built-in **Deny access**
+  authenticator, whose message says how to add a passkey. Passkeys are created with stock Keycloak
+  (Account Console, or `kc_action=webauthn-register-passwordless` after a `loa/low` login, which
+  gives `acr=…/loa/low`). The Postman "Enroll passkey" request moved to `loa/low`. (#24)
+- `providers-src/` is now `integration-tests/`, a test-only Maven module; CI, Dependabot and
+  `scripts/it.sh` follow it. Keycloak is pinned in two places instead of three. (#24)
+
+### Added
+- Integration tests with a software passkey (P-256, `none` attestation), including the regression
+  test "a password alone never yields `acr=loa/high`", which fails against v1.2.1. (#24)
+
 ## [1.2.1] - 2026-12-28
 
 Documentation only. The provider's code is unchanged since 1.2.0.

@@ -10,7 +10,7 @@ Report it privately through GitHub instead:
 
 Please include:
 
-- what's affected (the `require-passkey-enrolment` provider, a script, the realm config, the docs)
+- what's affected (the realm config, a script, the integration tests, the docs)
 - the version or commit
 - steps to reproduce, and what an attacker gains
 
@@ -23,11 +23,12 @@ Only the latest release gets security fixes.
 
 | Version | Supported |
 |---|---|
-| 1.2.x | ✅ |
-| < 1.2 | ❌ |
+| 2.0.x | ✅ |
+| < 2.0 | ❌ (1.x issues password-only logins `acr=loa/high`, see #24) |
 
-The provider targets the Keycloak version it's built against (see the release notes). Vulnerabilities in
-**Keycloak itself** should go to the [Keycloak project](https://github.com/keycloak/keycloak/security/policy).
+Since 2.0 there is no custom Keycloak code: the PoC is realm configuration, tested against the Keycloak
+version in the release notes. Vulnerabilities in **Keycloak itself** should go to the
+[Keycloak project](https://github.com/keycloak/keycloak/security/policy).
 
 ## Scope
 
@@ -41,5 +42,9 @@ This repository is a **proof of concept**. It deliberately uses insecure demo se
 These are listed under [Production hardening](README.md#production-hardening).
 
 **In scope**, for example: a way to complete the `loa/high` (passkey) or `loa/x509` path without the
-required credential, a way to bypass `require-passkey-enrolment`, or docs that would lead someone to a
-weaker configuration than they describe.
+required credential, a token whose `acr` claims more than the login proved, or docs that would lead
+someone to a weaker configuration than they describe.
+
+**Known and documented:** a password login can add a passkey (Account Console or `kc_action`), so a
+stolen password can become a passkey. That's standard Keycloak behaviour, and
+[Production hardening](README.md#production-hardening) lists stronger options.

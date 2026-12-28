@@ -22,7 +22,7 @@ Three ACR values map to three Levels of Authentication, and each selects exactly
 | Request | LoA | Method | `acr` | `amr` |
 |---|---|---|---|---|
 | *no* `acr_values` (**default**) | 3 | **X.509 client certificate** (mutual TLS on `:8443`) | `…/loa/x509` | `x509` |
-| `acr_values=…/loa/high` | 2 | **identity-first passkey**: username → passkey (or, if none, password verify → create a passkey) | `…/loa/high` | `hwk` (`pwd` while enrolling) |
+| `acr_values=…/loa/high` | 2 | **identity-first passkey**: username → passkey. A user with no passkey is **denied** (no password fallback) | `…/loa/high` | `hwk` |
 | `acr_values=…/loa/low` | 1 | **username + password** | `…/loa/low` | `pwd` |
 
 X.509 is the **default and highest level**: with no `acr_values` (or an explicit `…/loa/x509`) the
@@ -42,14 +42,16 @@ and three policies (`acr-low` → password, `acr-high` → passkey, `acr-x509` �
   (e.g. `acr_values="…/loa/low …/loa/high"` → passkey). *(Keycloak's LoA *condition* would instead
   collapse a multi-valued list to the minimum — the routing avoids that by selecting a whole flow.)*
 
-The only remaining custom code is one small authenticator, **`require-passkey-enrolment`** (session-scoped
-"create a passkey" for a passkey-less user). A second client, **`postman-cumulative`**, keeps the built-in
+There is **no custom code**: the realm is stock Keycloak configuration. Users create a passkey the standard
+way (see [Creating a passkey](#creating-a-passkey)). A second client, **`postman-cumulative`**, keeps the built-in
 **cumulative** LoA flow (`loa/low` → password; default → password **then** passkey) as a contrast.
 
 > **History:** earlier revisions of this PoC did the routing with two custom SPIs
 > (`conditional-acr-exact` / `conditional-acr-highest`), on the assumption that vanilla Keycloak couldn't
 > select methods disjointly by ACR. That was **wrong for 26.2+** — the native client-policy flow selector
-> does exactly this.
+> does exactly this. Up to v1.2.1 a small custom authenticator, `require-passkey-enrolment`, made
+> passkey-less users register a passkey on the `loa/high` path after a password. That login was then
+> issued `acr=…/loa/high` on the strength of a password alone (#24), so v2.0.0 removed it.
 
 ---
 
@@ -64,59 +66,52 @@ flowchart TD
       C1[client: postman<br/>ACR routed by client policies]
       C2[client: postman-cumulative<br/>browser flow → browser-stepup-cumulative]
       POL[[client policies<br/>acr-condition + auth-flow-enforcer<br/>→ flow-password / flow-passkey / flow-x509]]
-      SPI[[custom SPI<br/>require-passkey-enrolment]]
+      DENY[[built-in Deny access<br/>passkey-less users on loa/high]]
       AMR[[built-in oidc-amr-mapper<br/>→ amr claim]]
       C1 --- POL
-      C1 --- SPI
+      C1 --- DENY
       C1 --- AMR
       C2 --- AMR
     end
 ```
 
-ACR→method routing is **native** (client policies: `acr-condition` picks a flow via `auth-flow-enforcer`).
-The only custom code is one small authenticator in `providers-src/` — **`require-passkey-enrolment`**
-(session-scoped "create a passkey" for a passkey-less user). Everything else is stock Keycloak.
+ACR→method routing is **native** (client policies: `acr-condition` picks a flow via `auth-flow-enforcer`),
+and everything is stock Keycloak: there is no custom provider to build or deploy.
 
-### Custom SPI: `require-passkey-enrolment`
+### Creating a passkey
 
-Passwordless login needs an existing passkey, so a passkey-less user has to be bootstrapped onto one.
-Keycloak has no *in-flow* passkey-registration authenticator — enrolment only runs as the
-`webauthn-register-passwordless` **required action** — and this tiny authenticator is what triggers it.
-It sits at the end of the passkey flow's password fallback (`flow-passkey` → `pk-no`), so it only fires
-after a passkey-less user has **verified with a password**; "no verification → register" would let anyone
-enrol a passkey onto any username.
+`flow-passkey` is stamped LoA 2 (`…/loa/high`) whichever branch runs, so every way through it has to
+prove a passkey. It has no password fallback and no enrolment: a user without a passkey is stopped by
+Keycloak's built-in **Deny access** step (`flow-passkey` → `pk-no`), and the message says how to add one.
 
-The one detail that matters: it adds the required action to the **authentication session**
-(`AuthenticationSessionModel.addRequiredAction`), not to the user account. A user-level required action
-would persist and re-prompt on *every* future login (including the password-only `loa/low` path); the
-session-scoped one applies to this login only, then it's gone.
+Users create a passkey with standard Keycloak, after a normal password (`loa/low`) login. That
+login's token says `acr=…/loa/low`, as it should:
 
-Two consequences worth knowing:
+- **Account Console:** *Account → Signing in*, then set up a passkey there.
+- **From the app:** send the logged-in user to the authorization endpoint with
+  `kc_action=webauthn-register-passwordless` (add `skip_if_exists=true` to skip users who already have one).
+  See [Configure Postman](#configure-postman).
 
-- **Enrolment is mandatory, not optional.** A required action on the authentication session can't be
-  skipped, so on this path a passkey-less user who can't create a passkey (unsupported device, no
-  authenticator) can't finish the login. Use the `loa/low` path, or app-initiated `kc_action`, for an
-  optional offer.
-- **It fails closed.** If the `webauthn-register-passwordless` required action is disabled or removed
-  in the realm, Keycloak would skip it silently and let a password-only login through on `loa/high`.
-  The authenticator checks for this, logs a warning and fails the flow instead.
+After that, `loa/high` logins use the passkey and get `acr=…/loa/high`, `amr=["hwk"]`.
 
-See
-[docs/authentication-flow.md](docs/authentication-flow.md#passkey-enrolment-offer-to-create-one) for the
-full write-up, and [README.md](#production-hardening) for the internal-API caveat.
+> **Remaining risk:** anyone who can log in with a user's password can still add a passkey for them
+> this way. That's normal Keycloak behaviour. Closing it needs a stronger proof before enrolment, such
+> as an email OTP, an existing second factor or an admin-sent enrolment link
+> (see [Production hardening](#production-hardening)).
+
+See [docs/authentication-flow.md](docs/authentication-flow.md#passkey-enrolment) for the full write-up.
 
 ---
 
 ## Quick start
 
-**Prerequisites:** Docker + Docker Compose, OpenSSL, and Python 3 (for the smoke tests). The provider
-is built inside a Maven container — no local JDK needed.
+**Prerequisites:** Docker + Docker Compose, OpenSSL, and Python 3 (for the smoke tests).
 
 ```bash
 ./scripts/setup.sh
 ```
 
-This generates a demo PKI (`scripts/gen-certs.sh`), builds the custom provider (first run only), starts
+This generates a demo PKI (`scripts/gen-certs.sh`), starts
 Keycloak, and imports the `poc` realm. Keycloak comes up at **http://localhost:8080** and, for X.509,
 **https://localhost:8443** (admin console `admin` / `admin`).
 
@@ -127,7 +122,8 @@ Smoke-test every path — both flows, both ACR paths, and X.509 (with and withou
 ```
 
 Expected output includes `amr=['x509']` for the **default** (certificate) path, `acr='…/loa/low'
-amr=['pwd']` for the low path, and the create-a-passkey page for the `loa/high` (passkey) path.
+amr=['pwd']` for the low path, and `DENIED: no passkey registered` for `alice` on the `loa/high`
+(passkey) path, because she has no passkey yet.
 
 Tear down (removes the database volume):
 
@@ -135,47 +131,46 @@ Tear down (removes the database volume):
 docker compose down -v
 ```
 
-### Integration test for the custom provider
+### Integration tests
 
-The SPI has a real integration test (JUnit 5 + [Testcontainers Keycloak](https://github.com/dasniko/testcontainers-keycloak)):
-it boots a genuine Keycloak 26.8.4 container with the freshly compiled provider mounted and the actual
-`realm/poc-realm.json` imported, then drives authorization-code + PKCE logins and asserts the `acr` /
-`amr` claims for both the routed (`postman`) and cumulative clients.
+The realm has real integration tests (JUnit 6 + [Testcontainers Keycloak](https://github.com/dasniko/testcontainers-keycloak)).
+They boot a genuine Keycloak 26.8.4 container with the actual `realm/poc-realm.json` imported, then drive
+authorization-code + PKCE logins and assert the `acr` / `amr` claims for both the routed (`postman`) and
+cumulative clients. A small software authenticator (P-256 key, `none` attestation) runs the passkey
+ceremonies without a browser, so the tests also cover:
+
+- **a password alone never gets `acr=…/loa/high`**, even when a new passkey is registered along the way (regression test for #24)
+- a passkey-less user on `loa/high` is denied
+- stock enrolment (`kc_action` after a `loa/low` login) gives `acr=…/loa/low`, and the new passkey then gives `acr=…/loa/high`, `amr=["hwk"]`
 
 Requires a local **JDK 21 + Maven** and a running container engine (Docker Desktop / Rancher Desktop /
 colima). The runner auto-detects the Docker endpoint:
 
 ```bash
-./scripts/it.sh          # mvn verify in providers-src/
+./scripts/it.sh          # mvn verify in integration-tests/
 ```
 
-The test lives at [`providers-src/src/test/java/it/westlund/kc/acr/AcrRoutingIT.java`](providers-src/src/test/java/it/westlund/kc/acr/AcrRoutingIT.java).
-`scripts/build-provider.sh` builds the JAR with `-Dmaven.test.skip=true`, so packaging the provider
-never needs Docker; the container-based test is run separately via `scripts/it.sh`.
-
-The test's Keycloak image is pinned once, as `keycloak.image` in `providers-src/pom.xml`, to the same
-26.8.4 digest as `docker-compose.yml`, and passed to the test by failsafe. When you upgrade Keycloak,
-bump `keycloak.version`, `keycloak.image` and the compose image together.
+The tests live at [`integration-tests/src/test/java/it/westlund/kc/acr/AcrRoutingIT.java`](integration-tests/src/test/java/it/westlund/kc/acr/AcrRoutingIT.java).
+The test's Keycloak image is pinned once, as `keycloak.image` in `integration-tests/pom.xml`, to the same
+26.8.4 digest as `docker-compose.yml`, and passed to the test by failsafe.
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same `scripts/it.sh` on every push
-to `main` and on every pull request that touches `providers-src/`, the realm file, `scripts/it.sh` or the
-workflow itself. If the test fails, the failsafe reports are uploaded as a build artifact.
+to `main` and on every pull request that touches `integration-tests/`, the realm file, `scripts/it.sh` or
+the workflow itself. If the tests fail, the failsafe reports are uploaded as a build artifact.
 
 ### Updating Keycloak
 
 Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) opens weekly update PRs for the GitHub
-Actions, the Maven dependencies (with the `org.keycloak` artifacts grouped together) and the
-`docker-compose.yml` image. A Keycloak bump has to move three things in lockstep, and Dependabot only
-ever changes one of them, so finish such a PR by hand on its branch:
+Actions, the test dependencies and the `docker-compose.yml` image. Keycloak is pinned in two places, and
+Dependabot only updates the first, so finish a Keycloak PR by hand on its branch:
 
 | Where | What |
 |---|---|
-| `providers-src/pom.xml` | `keycloak.version` (the API the provider compiles against) |
-| `providers-src/pom.xml` | `keycloak.image`, the integration-test image as `tag@sha256:digest` (Dependabot never touches this) |
-| `docker-compose.yml` | the Keycloak `image`, the same `tag@sha256:digest` |
+| `docker-compose.yml` | the Keycloak `image`, as `tag@sha256:digest` |
+| `integration-tests/pom.xml` | `keycloak.image`, the integration-test image: the same `tag@sha256:digest` (Dependabot never touches this) |
 
-Then rebuild the jar (`scripts/build-provider.sh`), commit it, and let CI run the integration test
-against the new image.
+Then let CI run the integration tests against the new image, and run `scripts/verify.sh` on the compose
+stack (it covers X.509, which the integration tests don't).
 
 ---
 
@@ -222,9 +217,10 @@ parameters*): `acr_values = http://example.com/loa/low` for password, `…/loa/h
 `…/loa/x509` for the certificate. With **no** `acr_values` you get the **default**, X.509 — so a
 certificate is required (see the X.509 section below).
 
-**Offer passkey creation on the passkey (`loa/high`) path:** add `kc_action = webauthn-register-passwordless`
-(optionally `skip_if_exists = true`). This is a **skippable**, application-initiated action — the user
-is prompted to create a passkey only if they don't already have one, and can cancel.
+**Create a passkey:** on the **password** (`loa/low`) request, add `kc_action = webauthn-register-passwordless`
+(optionally `skip_if_exists = true`). This is a **skippable**, application-initiated action: after the
+password, the user is offered passkey creation and can cancel. The token from this login says `loa/low`.
+The `loa/high` path never creates passkeys.
 
 Decode the returned token (e.g. at jwt.io) and inspect the `acr` and `amr` claims.
 
@@ -232,13 +228,14 @@ Decode the returned token (e.g. at jwt.io) and inspect the `acr` and `amr` claim
 
 ## Testing passkeys (manual, needs a virtual authenticator)
 
-Passkey ceremonies can't run headlessly. To exercise passkey login and enrolment:
+In a browser, passkey ceremonies need an authenticator. To try passkey login and enrolment by hand:
 
 1. Open the login in **Chrome**. DevTools → **⋮ → More tools → WebAuthn** → *Enable virtual
    authenticator environment* → add a **CTAP2 / internal, resident-key, user-verification** authenticator.
-2. Enrol on the **passkey path**: log in as `alice` with `acr_values=http://example.com/loa/high`.
-   Enter the username → (no passkey yet) → verify with the password `alice` → you're prompted to
-   **create a passkey**; register it against the virtual authenticator.
+2. Enrol: log in as `alice` / `alice` with `acr_values=http://example.com/loa/low` **and**
+   `kc_action=webauthn-register-passwordless`. After the password you're prompted to **create a
+   passkey**; register it against the virtual authenticator. (Or set one up in the Account Console under
+   *Signing in*.) Before this, `loa/high` refuses `alice` with "No passkey is registered…".
 3. Log in again with `acr_values=…/loa/high` — enter the username, and now the **passkey** is used
    directly (no password). The token's `amr` is `["hwk"]`.
 
@@ -276,17 +273,15 @@ auth window), so the non-browser mode can't do mutual TLS here; use the browser 
 ## Repository layout
 
 ```
-docker-compose.yml            Keycloak 26.8.4 (digest-pinned), realm import, provider + certs mount
+docker-compose.yml            Keycloak 26.8.4 (digest-pinned), realm import, certs mount
 realm/poc-realm.json          Importable realm: clients, flows, ACR→LoA map, AMR mapper, user
-providers-src/                Maven project for the require-passkey-enrolment SPI (+ integration test)
-providers/keycloak-poc-providers.jar   Built provider (mounted into the container)
+integration-tests/            Test-only Maven project: integration tests against a real Keycloak
 certs/                        Demo PKI (git-ignored; generated by scripts/gen-certs.sh)
 postman/keycloak-acr-poc.postman_collection.json   Importable Postman collection
 scripts/
-  setup.sh                    Gen certs + build provider + start + wait healthy
+  setup.sh                    Gen certs + start + wait healthy
   gen-certs.sh                Generate the demo CA / server cert / alice client cert
-  build-provider.sh           Build the SPI JAR via a Maven container
-  it.sh                       Run the provider integration test (mvn verify)
+  it.sh                       Run the integration tests (mvn verify)
   build_realm.py              Rebuild the realm from scratch via Admin REST (source of truth)
   test_flow.py                Scripted auth-code+PKCE login; prints acr/amr
   test_x509.py                Scripted mutual-TLS login with alice's client cert
@@ -294,7 +289,7 @@ scripts/
 CHANGELOG.md                  Release history (Keep a Changelog)
 SECURITY.md                   Vulnerability disclosure policy
 .github/CODEOWNERS            Default reviewer for pull requests
-.github/workflows/ci.yml      CI: runs the provider integration test
+.github/workflows/ci.yml      CI: runs the integration tests
 .github/dependabot.yml        Weekly dependency update PRs (actions, Maven, compose image)
 docs/authentication-flow.md   Deep dive: flows, the cumulative-vs-exact problem, AMR + X.509 wiring
 docs/porting-to-an-existing-realm.md  Admin-console runbook to set this up on another Keycloak
@@ -321,8 +316,10 @@ This POC intentionally cuts corners. Before anything real:
 - Use a **managed database** (Postgres), not dev-mode H2.
 - Set a real **WebAuthn attestation** policy and pin acceptable AAGUIDs if you must vet authenticators.
 - Reconsider `loa-max-age = 0` (re-auth every request); pick a real SSO validity window.
-- The `require-passkey-enrolment` authenticator uses an **internal Keycloak SPI** (Keycloak warns about this) — pin the
-  Keycloak version and re-test on upgrades.
+- **Passkey enrolment:** a password login is enough to add a passkey (Account Console or `kc_action`), so
+  a stolen password can become a lasting passkey. Require a stronger proof before enrolment: an email OTP
+  or magic link, an existing second factor, or an admin-sent enrolment email (`execute-actions-email`).
+- Turn on **brute-force detection** (it's off here), since the password is what guards enrolment.
 - **X.509 / mTLS:** the PKI here is a throwaway demo (self-signed CA, no-passphrase keys, no CRL/OCSP).
   For real use, issue certs from a proper CA, enable revocation checking (`x509-cert-auth.crl-*` /
   `-ocsp-*`), and consider `KC_HTTPS_CLIENT_AUTH=required` where every caller must present a cert.

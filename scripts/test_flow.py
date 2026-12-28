@@ -8,8 +8,8 @@ prints the acr/amr claims from the returned tokens.
   python3 scripts/test_flow.py low        # acr_values=http://example.com/loa/low
 
 Passkey ceremonies need a real/virtual authenticator, so this script only
-exercises the password paths. For the default path with a passwordless user it
-shows that Keycloak lands on the "create a passkey" registration step.
+exercises the password paths. On the loa/high path a passkey-less user is denied
+(with a hint on how to enrol), which the script reports.
 """
 import base64
 import hashlib
@@ -115,6 +115,8 @@ def main(mode):
                 page = he.read().decode()
                 t = (re.search(r"<title>(.*?)</title>", page) or ["", "?"])[1]
                 print(f"    HTTP {he.code} -> '{t}'")
+                if "No passkey is registered" in page:
+                    print("    DENIED: no passkey registered (enrol via the Account Console or kc_action)")
                 return
         print("    Gave up after too many steps.")
         return

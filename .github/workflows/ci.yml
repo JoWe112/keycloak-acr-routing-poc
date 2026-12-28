@@ -20,7 +20,7 @@ env:
 
 jobs:
   # Decides which jobs a PR needs. Jobs skipped through `if:` report success,
-  # so required checks still resolve on PRs that don't touch the provider.
+  # so required checks still resolve on PRs that don't touch the tests or realm.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -28,25 +28,25 @@ jobs:
       contents: read
       pull-requests: read   # paths-filter lists PR files through the API
     outputs:
-      provider: ${{ steps.filter.outputs.provider }}
+      it: ${{ steps.filter.outputs.it }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
-            provider:
-              - 'providers-src/**'
+            it:
+              - 'integration-tests/**'
               - 'realm/poc-realm.json'
               - 'scripts/it.sh'
               - '.github/workflows/ci.yml'
 
-  # Boots a real Keycloak container (image pinned in providers-src/pom.xml) with
-  # the freshly compiled provider and the real realm, then runs AcrRoutingIT.
+  # Boots a real Keycloak container (image pinned in integration-tests/pom.xml)
+  # with the real realm imported, then runs AcrRoutingIT.
   integration-test:
     name: integration-test
     needs: changes
-    if: needs.changes.outputs.provider == 'true' || github.event_name == 'push'
+    if: needs.changes.outputs.it == 'true' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -58,7 +58,7 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
-          cache-dependency-path: providers-src/pom.xml
+          cache-dependency-path: integration-tests/pom.xml
 
       - name: Run integration test
         run: ./scripts/it.sh
@@ -68,5 +68,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: failsafe-reports
-          path: providers-src/target/failsafe-reports/
+          path: integration-tests/target/failsafe-reports/
           retention-days: 7
