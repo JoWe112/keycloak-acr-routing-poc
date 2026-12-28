@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 - GitHub Actions CI workflow that runs the provider integration test on pushes to `main` and on
   pull requests that touch the provider, the realm or the workflow. (#7)
+- Dependabot config for GitHub Actions, Maven and the docker-compose image, plus README steps for
+  bumping Keycloak in lockstep. (#9)
 
 ## [1.1.1] - 2026-12-28
 

@@ -161,6 +161,22 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same `scrip
 to `main` and on every pull request that touches `providers-src/`, the realm file, `scripts/it.sh` or the
 workflow itself. If the test fails, the failsafe reports are uploaded as a build artifact.
 
+### Updating Keycloak
+
+Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) opens weekly update PRs for the GitHub
+Actions, the Maven dependencies (with the `org.keycloak` artifacts grouped together) and the
+`docker-compose.yml` image. A Keycloak bump has to move three things in lockstep, and Dependabot only
+ever changes one of them, so finish such a PR by hand on its branch:
+
+| Where | What |
+|---|---|
+| `providers-src/pom.xml` | `keycloak.version` (the API the provider compiles against) |
+| `providers-src/pom.xml` | `keycloak.image`, the integration-test image as `tag@sha256:digest` (Dependabot never touches this) |
+| `docker-compose.yml` | the Keycloak `image`, the same `tag@sha256:digest` |
+
+Then rebuild the jar (`scripts/build-provider.sh`), commit it, and let CI run the integration test
+against the new image.
+
 ---
 
 ## Configure Postman
@@ -274,6 +290,7 @@ scripts/
   verify.sh                   Run all smoke-test scenarios (incl. X.509)
 CHANGELOG.md                  Release history (Keep a Changelog)
 .github/workflows/ci.yml      CI: runs the provider integration test
+.github/dependabot.yml        Weekly dependency update PRs (actions, Maven, compose image)
 docs/authentication-flow.md   Deep dive: flows, the cumulative-vs-exact problem, AMR + X.509 wiring
 ```
 
