@@ -292,6 +292,8 @@ scripts/
   test_x509.py                Scripted mutual-TLS login with alice's client cert
   verify.sh                   Run all smoke-test scenarios (incl. X.509)
 CHANGELOG.md                  Release history (Keep a Changelog)
+SECURITY.md                   Vulnerability disclosure policy
+.github/CODEOWNERS            Default reviewer for pull requests
 .github/workflows/ci.yml      CI: runs the provider integration test
 .github/dependabot.yml        Weekly dependency update PRs (actions, Maven, compose image)
 docs/authentication-flow.md   Deep dive: flows, the cumulative-vs-exact problem, AMR + X.509 wiring
@@ -324,6 +326,11 @@ This POC intentionally cuts corners. Before anything real:
 - **X.509 / mTLS:** the PKI here is a throwaway demo (self-signed CA, no-passphrase keys, no CRL/OCSP).
   For real use, issue certs from a proper CA, enable revocation checking (`x509-cert-auth.crl-*` /
   `-ocsp-*`), and consider `KC_HTTPS_CLIENT_AUTH=required` where every caller must present a cert.
+
+## Security
+
+Please report vulnerabilities privately. See [SECURITY.md](SECURITY.md) for how, which versions are
+supported, and which demo settings are deliberately insecure (and so out of scope).
 
 ## License
 
