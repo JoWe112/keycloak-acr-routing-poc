@@ -15,6 +15,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 - Test and build dependencies: JUnit 6.1.3, Jackson 2.23.1, testcontainers-keycloak 4.4.1,
   surefire/failsafe 3.7.0. All Jackson modules are now aligned through `jackson-bom`. (#13)
+- Upgraded Keycloak from 26.4.7 to 26.8.4. `keycloak.version`, the integration-test image and the
+  docker-compose image move together, pinned to `26.8.4@sha256:d6fa62cd…`. The provider is built
+  against 26.8.4. (#14)
 
 ## [1.1.1] - 2026-12-28
 
