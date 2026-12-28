@@ -7,9 +7,9 @@ cd "$(dirname "$0")/.."
 echo "===== EXACT client (postman) ====="
 echo "--- acr=loa/low  -> expect password only, acr=low, amr=[pwd]"
 CLIENT=postman python3 scripts/test_flow.py low
-echo "--- acr=loa/high -> identity-first: username -> (no passkey) password verify -> create-a-passkey page"
+echo "--- acr=loa/high -> identity-first: username -> (no passkey) DENIED with an enrol hint, never a password"
 CLIENT=postman python3 scripts/test_flow.py high
-echo "--- acr_values='loa/low loa/high' (space-separated) -> HIGHEST wins = passkey (min would give password)"
+echo "--- acr_values='loa/low loa/high' (space-separated) -> HIGHEST wins = passkey path (min would give password); alice is denied"
 CLIENT=postman ACR="http://example.com/loa/low http://example.com/loa/high" python3 scripts/test_flow.py
 echo "--- default (no acr_values) is now X.509 — see the X.509 section below"
 echo

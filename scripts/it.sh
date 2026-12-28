@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Run the provider integration test (JUnit + Testcontainers real Keycloak).
+# Run the integration tests (JUnit + Testcontainers, real Keycloak with the realm imported).
 # Requires a local JDK 21 + Maven and a running Docker/Rancher/colima daemon.
 # Auto-detects the Docker endpoint so Testcontainers works on non-standard sockets.
 set -euo pipefail
-cd "$(dirname "$0")/../providers-src"
+cd "$(dirname "$0")/../integration-tests"
 
 endpoint=$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null || true)
 if [ -n "${endpoint:-}" ] && [ "$endpoint" != "unix:///var/run/docker.sock" ]; then

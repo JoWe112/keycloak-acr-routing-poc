@@ -9,8 +9,8 @@ routing-target flows, and how the `amr` claim is wired.
   `default.acr.values` is `…/loa/x509`, so a certificate is required (see *X.509 client-certificate
   option* below).
 - **`acr_values=http://example.com/loa/high`**: **identity-first passkey** — enter a username, then a
-  passkey holder logs in with their passkey (no password), while a passkey-less user verifies with a
-  password and must then create a passkey. (See *Passkey enrolment* below.)
+  passkey holder logs in with their passkey (no password), while a passkey-less user is **denied**.
+  (See *Passkey enrolment* below.)
 - **`acr_values=http://example.com/loa/low`**: log in with **username + password only**.
 - Tokens carry an **`amr`** claim: `hwk` for passkey, `pwd` for password, `x509` for the certificate.
 
@@ -63,8 +63,8 @@ flow-password : Cookie(ALT) + Username Password Form                            
 flow-passkey  : Cookie(ALT) + Username Form
                               ├─ pk-has (CONDITIONAL)  Condition - user configured
                               │                        + WebAuthn Passwordless           amr=hwk
-                              └─ pk-no  (CONDITIONAL)  <pk-has not executed> + Password Form (amr=pwd)
-                                                       + Require passkey enrolment (custom SPI)
+                              └─ pk-no  (CONDITIONAL)  <pk-has not executed> + Deny access
+                                                       ("No passkey is registered…")
 flow-x509     : Cookie(ALT) + X509 Validate Username Form                                amr=x509
 ```
 
@@ -130,28 +130,37 @@ The **`amr=x509`** value is carried in the *same* authenticator-config object as
 the AMR mapper reads `default.reference.value` from it, so one config both drives the X.509 mapping and
 labels the method.
 
-## Passkey enrolment ("offer to create one")
+## Passkey enrolment
 
-Passwordless login needs an existing passkey, so a passkey-less user is bootstrapped on the default
-path itself: they identify with a username, verify with a password (because "no verification →
-register" would let anyone enrol a passkey onto any username), and must then create a passkey.
+`flow-passkey` gets LoA 2 from its client policy (`auth-flow-loa: 2`), whichever of its branches runs.
+So the token says `acr=…/loa/high` for anything that completes the flow, and every branch has to
+prove a passkey:
 
-Keycloak has no in-flow passkey *registration* authenticator — enrolment runs as the
-`webauthn-register-passwordless` **required action**. The custom `require-passkey-enrolment`
-authenticator triggers it, but adds it to the **authentication session**
-(`AuthenticationSessionModel.addRequiredAction`) rather than the user account. That scoping is the key
-detail: a user-level required action would persist and re-prompt on *every* subsequent login (including
-the password-only `loa/low` path); a session-scoped one applies to this login only.
+- **`pk-has`** (the user has a passkey): WebAuthn Passwordless login, `amr=hwk`.
+- **`pk-no`** (no passkey): `Condition - sub-flow executed` (`pk-has` not executed) followed by the
+  built-in **Deny access** authenticator. Its `denyErrorMessage` tells the user how to add a passkey.
+  There is no password fallback here.
 
-Because it is a required action on the authentication session, enrolment here is **mandatory**: it
-can't be skipped, so a user who can't create a passkey can't complete this login. The authenticator
-also **fails closed**: if `webauthn-register-passwordless` is disabled or missing in the realm (which
-Keycloak would otherwise skip silently, issuing a token after only a password), it logs a warning and
-fails the flow. A `null` user (which `requiresUser()` should rule out) also fails rather than succeeds.
+Users create a passkey with standard Keycloak, **outside** this flow, after a normal password login:
 
-The `webauthn-register-passwordless` required action is left **enabled but not default**, so it is also
-available for the Account Console and for application-initiated enrolment
-(`kc_action=webauthn-register-passwordless&skip_if_exists=true`) if an app wants to offer it elsewhere.
+- the **Account Console** (*Signing in*), or
+- an app-initiated action: an authorization request on the `loa/low` path with
+  `kc_action=webauthn-register-passwordless` (optionally `skip_if_exists=true`). The user enters the
+  password, is offered passkey creation, and can cancel. That login's token says `acr=…/loa/low`,
+  `amr=["pwd"]`.
+
+The `webauthn-register-passwordless` required action is **enabled but not default**: default-on would
+ask for a passkey at every login.
+
+> **Why there's no in-flow enrolment any more.** Up to v1.2.1 `pk-no` asked for the password and then
+> ran a custom `require-passkey-enrolment` authenticator, which made the user register a passkey
+> before the login finished. Because the whole flow is stamped LoA 2, that login was issued
+> `acr=…/loa/high` with `amr=["pwd"]`: a password alone earned the high level, and an attacker with a
+> stolen password could register their own passkey on the way (#24). v2.0.0 removed the authenticator.
+>
+> **Still true:** a password login can add a passkey (Account Console or `kc_action`), so a stolen
+> password can still become a passkey. Closing that needs a stronger proof before enrolment (an email
+> OTP, an existing second factor, an admin-sent enrolment email).
 
 ## The `amr` claim
 
@@ -191,25 +200,28 @@ the README.
 
 ## Automated integration test
 
-`providers-src` ships a JUnit 5 + Testcontainers integration test
-(`AcrRoutingIT`) that boots a real Keycloak 26.8.4 container with the compiled provider mounted
-and the actual `realm/poc-realm.json` imported, then drives authorization-code + PKCE logins and
-asserts:
+`integration-tests/` holds a JUnit 6 + Testcontainers integration test (`AcrRoutingIT`). It boots a real
+Keycloak 26.8.4 container with the actual `realm/poc-realm.json` imported, then drives
+authorization-code + PKCE logins and asserts the results. A small software authenticator (`SoftPasskey`:
+P-256 key, `none` attestation, ES256 assertions) runs the passkey ceremonies, so no browser is needed.
+The tests check:
 
 - `postman` + `acr_values=loa/low` → token with `acr = …/loa/low`, `amr` contains `pwd`
 - `postman` + `acr_values=loa/high` → the first page asks for a **username** and has **no password**
-  field (identity-first passkey); a passkey-less alice then verifies with a password and reaches the
-  **passkey registration** page
-- `postman` + `loa/high` *then* `loa/low` → the password path still returns a token — proving the
-  enrolment step is session-scoped and leaves **no lingering passkey nag**
+  field (identity-first passkey), and a passkey-less alice is **denied** with the enrol hint
+- **a password alone never yields `acr = …/loa/high`**: a fresh passkey-less user takes `loa/high` and
+  registers a passkey wherever one is offered. This is the regression test for #24, and it fails
+  against v1.2.1 with `acr=loa/high, amr=[pwd]`.
+- stock enrolment: `loa/low` + `kc_action=webauthn-register-passwordless` gives `acr = …/loa/low`,
+  `amr = [pwd]`, and a `loa/high` login with that passkey then gives `acr = …/loa/high`, `amr = [hwk]`
 - `postman` + default (no `acr_values`) → routed to **X.509** (no password/passkey page; can't complete
   headlessly without a cert)
 - `postman` + `acr_values="loa/low loa/high"` → the **highest** wins → the identity-first passkey page
 - `postman-cumulative` + `acr_values=loa/low` → token with `acr = …/loa/low` (policies don't touch it)
 
-This exercises the whole native routing end-to-end: if a client policy or `require-passkey-enrolment`
-were missing or wrong, the flow would route incorrectly and the tests would fail. Run it with
-`./scripts/it.sh` (needs local JDK 21 + Maven + a container engine).
+Tests that register a passkey use a fresh user created through the admin API, so alice stays
+passkey-less. If a client policy or flow were missing or wrong, the flow would route incorrectly and
+the tests would fail. Run them with `./scripts/it.sh` (needs local JDK 21 + Maven + a container engine).
 
 ## Further reading — Keycloak documentation
 
@@ -222,9 +234,6 @@ Each concept this PoC relies on is documented upstream (Keycloak *Server Adminis
 | Client policies (profiles, conditions, executors) | [Client policies](https://www.keycloak.org/docs/latest/server_admin/index.html#_client_policies) |
 | The routing-target flows and conditional sub-flows | [Authentication flows](https://www.keycloak.org/docs/latest/server_admin/index.html#_authentication-flows) |
 | Passkey / passwordless WebAuthn login | [Passkeys](https://www.keycloak.org/docs/latest/server_admin/index.html#passkeys_server_administration_guide) · [Passwordless WebAuthn](https://www.keycloak.org/docs/latest/server_admin/index.html#_webauthn_passwordless) |
-| `webauthn-register-passwordless` as a required action (what `require-passkey-enrolment` triggers) | [Required actions](https://www.keycloak.org/docs/latest/server_admin/index.html#con-required-actions_server_administration_guide) |
+| `webauthn-register-passwordless` as a required action (app-initiated enrolment via `kc_action`) | [Required actions](https://www.keycloak.org/docs/latest/server_admin/index.html#con-required-actions_server_administration_guide) |
 | X.509 client-certificate authentication | [X.509 client certificate user authentication](https://www.keycloak.org/docs/latest/server_admin/index.html#_x509) |
 
-The custom `require-passkey-enrolment` authenticator is built against the
-[Authentication SPI](https://www.keycloak.org/docs/latest/server_development/index.html#_auth_spi)
-(*Server Development Guide*).

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# One-command bring-up: build the provider (if missing), start Keycloak, wait
+# One-command bring-up: generate the demo certs (if missing), start Keycloak, wait
 # until healthy. The realm is auto-imported from realm/poc-realm.json.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f .env ] || cp .env.example .env
-[ -f providers/keycloak-poc-providers.jar ] || ./scripts/build-provider.sh
 [ -f certs/server.crt ] || ./scripts/gen-certs.sh   # demo PKI for the X.509 login option
 docker compose up -d
 echo "Waiting for Keycloak to become healthy..."

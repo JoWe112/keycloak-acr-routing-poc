@@ -32,15 +32,16 @@ ACR values used throughout: `low = http://example.com/loa/low`, `high = http://e
 
 These are the only non-console items — server startup / file operations, not realm config:
 
-1. **Version ≥ 26.2** for native ACR routing. **26.8.x** matches the released jar (see 0.3).
+1. **Version ≥ 26.2** for native ACR routing. The PoC is tested on **26.8.4**.
 2. Start with the **`passkeys` feature**: `--features=passkeys` (or `KC_FEATURES=passkeys`).
-3. **Deploy the custom SPI** `require-passkey-enrolment`: copy `keycloak-poc-providers.jar` into
-   `/opt/keycloak/providers/`, run `kc.sh build`, restart. The released jar is built against
-   **Keycloak 26.8.4**. If the target runs another version, **rebuild the jar from `providers-src/`
-   against it**: move all three Keycloak pins together, as described in
-   [Updating Keycloak](../README.md#updating-keycloak), and rerun the integration test. The authenticator
-   uses internal Keycloak APIs. Verify: it shows up as the authenticator **"Require passkey enrolment"**
-   when you add a step to a flow (step 2).
+3. **No custom provider.** Since v2.0.0 everything below is stock Keycloak, so there's nothing to copy
+   into `/opt/keycloak/providers/`.
+
+   > **Ported with an older version of this runbook?** It had you deploy the `require-passkey-enrolment`
+   > jar and put a Password Form + *Require passkey enrolment* in `pk-no`. That gave password-only
+   > logins `acr=…/loa/high` (#24). Migrate in this order: first change `pk-no` as in step 2 (remove
+   > both steps, add Deny access), **then** remove the jar from `providers/` and run `kc.sh build`.
+   > The other way round, the flow points at a provider that no longer exists.
 4. **X.509 / mTLS** (needed for the X.509 method): serve HTTPS and set `KC_HTTPS_CLIENT_AUTH=request` and
    `KC_TRUSTSTORE_PATHS=<CA that issued the client certs>`. Each X.509 user needs a client certificate
    whose **SubjectAltName e-mail = their account e-mail**.
@@ -51,8 +52,7 @@ These are the only non-console items — server startup / file operations, not r
    see [Production hardening](../README.md#production-hardening).
 
 > If mTLS (0.4) isn't possible on this server, drop X.509: skip `flow-x509` and the `acr-x509` policy,
-> and set the client's Default ACR to `…/loa/high`. Password+passkey still needs the SPI (0.3) for
-> enrolment.
+> and set the client's Default ACR to `…/loa/high` or `…/loa/low`.
 
 ---
 
@@ -67,13 +67,10 @@ These are the only non-console items — server startup / file operations, not r
 `none`. Save.
 
 **C. Required action.** Authentication → **Required actions** → find **Webauthn Register Passwordless** →
-toggle **Enabled = On**, **Default action = Off**. (Default-on would prompt enrolment on *every* login,
-including the password path; the flow triggers it per-session instead.)
-
-> **This must stay enabled.** The `require-passkey-enrolment` step fails closed (since v1.1.0). If
-> this required action is disabled or missing, a passkey-less user on the `high` path gets an error
-> page ("unexpected error") instead of a password-only login, and the server logs a warning naming
-> the action.
+toggle **Enabled = On**, **Default action = Off**. (Default-on would ask for a passkey at *every* login.)
+Users then create passkeys with it through the Account Console, or the app sends them to
+`kc_action=webauthn-register-passwordless` after a `low` login (see step 6). Nothing in the flows
+triggers it.
 
 ---
 
@@ -91,7 +88,7 @@ via each step's **⚙ / kebab → Settings** dialog.
 | Cookie | Alternative | — |
 | Username Password Form | **Required** | Reference value = `pwd` |
 
-**`flow-passkey`** (identity-first; passkey-less → password verify → enrol)
+**`flow-passkey`** (identity-first; passkey-less users are denied)
 
 | Step | Requirement | ⚙ Settings |
 |---|---|---|
@@ -102,8 +99,7 @@ via each step's **⚙ / kebab → Settings** dialog.
 | — WebAuthn Passwordless Authenticator | **Required** | Reference value = `hwk` |
 | sub-flow **pk-no** | **Conditional** | — |
 | — Condition - sub-flow executed | **Required** | Flow to check = `pk-has`, Check result = `not executed` |
-| — Password Form | **Required** | Reference value = `pwd` |
-| — Require passkey enrolment | **Required** | — |
+| — Deny access | **Required** | Error message = `No passkey is registered for this account. Sign in with your password, add a passkey under Account > Signing in, then try again.` |
 
 **`flow-x509`**
 
@@ -191,8 +187,12 @@ add **two conditions**, and attach the matching profile.
 ## 6. Users & credentials
 
 - Each user: set an **e-mail** (X.509 maps the cert's SAN e-mail to it) and a **password** credential.
-- **Passkey:** enrolled by logging in via the `high` path (password verify → create-a-passkey), or by the
-  user in the Account Console.
+- **Passkey:** the user creates one after a normal password login, in the **Account Console**
+  (*Signing in*), or the app sends them to the authorization endpoint on the `low` path with
+  `kc_action=webauthn-register-passwordless` (and `skip_if_exists=true`). That login's token says
+  `acr=…/loa/low`. The `high` path never creates passkeys: it denies users who have none.
+  Anyone with the password can add a passkey this way, so see
+  [Production hardening](../README.md#production-hardening) for stronger options.
 - **X.509 user:** issue a client cert (SAN e-mail = account e-mail) from the CA in `KC_TRUSTSTORE_PATHS`.
 
 ---
@@ -204,13 +204,15 @@ Run Authorization-Code + PKCE and inspect the token `acr` / `amr`:
 | Request | Expected |
 |---|---|
 | `acr_values=…/loa/low` | username+password → `acr=…/loa/low`, `amr=["pwd"]` |
-| `acr_values=…/loa/high` | identity-first: username → (passkey-less) password → **create-passkey**; `amr=["hwk"]` once enrolled |
+| `acr_values=…/loa/high`, user **without** a passkey | identity-first: username → **denied** ("No passkey is registered…"), never a password prompt |
+| `acr_values=…/loa/low` + `kc_action=webauthn-register-passwordless` | password → create a passkey → `acr=…/loa/low`, `amr=["pwd"]` |
+| `acr_values=…/loa/high`, user **with** a passkey | username → passkey → `acr=…/loa/high`, `amr=["hwk"]` |
 | `acr_values="…/loa/low …/loa/high"` | **highest wins** → passkey page |
 | **no** `acr_values` (HTTPS + client cert) | X.509 login → `acr=…/loa/x509`, `amr=["x509"]` |
 | no `acr_values`, **no** cert | login refused (cert required) |
 | a client **without** the `acr-routing` scope | unaffected — runs its normal browser flow |
 
-If a case misbehaves, check in order: SPI loaded (0.3) → ACR-to-LoA rows present (1.A) → each method step
+If a case misbehaves, check in order: ACR-to-LoA rows present (1.A) → each method step
 has its Reference value (2) → the client has the `acr-routing` **Default** scope (5) and each policy's
 `client-scopes` condition names it (4) → the client's **Default ACR Values** is set (5).
 
@@ -258,8 +260,8 @@ Confirm the first page is the expected method. The Network tab shows the final r
 
 **5. Method-specific**
 - **Passkey:** Chrome DevTools → **WebAuthn** tab → enable a *virtual authenticator* to enrol / log in
-  without hardware. No enrolment page → recheck the WebAuthn Passwordless policy (§1.B) and that
-  **Require passkey enrolment** is REQUIRED inside `pk-no` (§2).
+  without hardware. No passkey offer after `kc_action=webauthn-register-passwordless` → recheck that the
+  required action is enabled (§1.C) and the WebAuthn Passwordless policy (§1.B).
 - **X.509:** confirm the browser actually presented a certificate (you got the cert picker / TLS
   handshake succeeded). No prompt → `KC_HTTPS_CLIENT_AUTH` / server-cert issue (§0.4); *unknown user* →
   the SAN-email→account mapping (§0.4, §2); *untrusted cert* → the issuing CA isn't in
@@ -275,7 +277,9 @@ Confirm the first page is the expected method. The Network tab shows the final r
 | No `amr` in the token | AMR mapper missing on the client (§5) or Reference value unset on the step (§2) |
 | `acr` present but numeric/unexpected | realm ACR→LoA map missing or mismatched (§1.A) |
 | New clients get routed although you never added `acr-routing` to them | the `acr-routing` scope was created with Type **Default** (a realm default scope). Set it to **None** (§3) |
-| Passkey-less user on `high` gets "unexpected error" after the password | the **Webauthn Register Passwordless** required action is disabled; `require-passkey-enrolment` fails closed (§1.C) |
+| Passkey-less user on `high` is asked for a **password** | `pk-no` still has the old Password Form step: replace it with Deny access (§2, and the migration note in §0.3) |
+| Token says `acr=…/loa/high` but `amr=["pwd"]` | `pk-no` still lets a password through (old runbook). Fix §2 now: this is the #24 issue |
+| Passkey-less user on `high` is denied as expected, but can't find where to add a passkey | send them to the Account Console or use `kc_action` on the `low` path (§6) |
 | Routing ignored, the client's browser flow runs | the client has a **Browser flow override** set — remove it (§5) |
 | Server log shows `POLICY UNSATISFIED` + `client-attributes` **NEGATIVE** on every policy | the policies still use the PoC's `client-attributes` scoping (`acr.flow.routing`), which **can't be set from the console** — switch each policy to a `client-scopes` condition on `acr-routing` (§3, §4) |
 | `acr` always comes back `…/loa/low` even though the right method ran | the enforcer never ran, so no LoA was stamped (see the row above) — routing must actually fire; also confirm the realm map has the `…/loa/x509 → 3` row (§1.A) |

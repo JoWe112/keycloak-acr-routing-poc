@@ -294,7 +294,7 @@
                 "userinfo"
               ]
             },
-            "description": "Identity-first passkey (acr_values=\u2026/loa/high). Enter the username: passkey holders log in with their passkey (amr=hwk); passkey-less users verify with a password and are offered to create one. (No acr_values now means X.509 \u2014 the default \u2014 so passkey is requested explicitly.)"
+            "description": "Identity-first passkey (acr_values=\u2026/loa/high). Enter the username: passkey holders log in with their passkey (amr=hwk); passkey-less users are denied (create a passkey first with the 'Enroll passkey' request or the Account Console). (No acr_values now means X.509 \u2014 the default \u2014 so passkey is requested explicitly.)"
           },
           "response": []
         },
@@ -423,7 +423,7 @@
                 "userinfo"
               ]
             },
-            "description": "Sends TWO space-separated acr_values: loa/low loa/high. the client policies route to the HIGHEST -> loa/high (2) = identity-first PASSKEY. No certificate needed, so this uses the plain-HTTP base. (Keycloak's built-in step-up would instead collapse to the minimum, loa/low = password.)\n\n'Authorize using browser' ON. Log in as alice: enter username; if alice has no passkey yet you verify with the password and are offered to create one; acr=\u2026/loa/high, amr=[\"hwk\"] (or pwd while enrolling). Add \u2026/loa/x509 to the Auth URL to make the highest become x509 (cert required) instead."
+            "description": "Sends TWO space-separated acr_values: loa/low loa/high. the client policies route to the HIGHEST -> loa/high (2) = identity-first PASSKEY. No certificate needed, so this uses the plain-HTTP base. (Keycloak's built-in step-up would instead collapse to the minimum, loa/low = password.)\n\n'Authorize using browser' ON. Log in as alice: enter username; with a passkey you get acr=\u2026/loa/high, amr=[\"hwk\"]. If alice has no passkey yet she is denied: run 'Enroll passkey' first. Add \u2026/loa/x509 to the Auth URL to make the highest become x509 (cert required) instead."
           },
           "response": []
         },
@@ -611,7 +611,7 @@
                 },
                 {
                   "key": "authUrl",
-                  "value": "{{baseUrl}}/realms/{{realm}}/protocol/openid-connect/auth?kc_action=webauthn-register-passwordless&skip_if_exists=true&acr_values=http://example.com/loa/high",
+                  "value": "{{baseUrl}}/realms/{{realm}}/protocol/openid-connect/auth?kc_action=webauthn-register-passwordless&skip_if_exists=true&acr_values=http://example.com/loa/low",
                   "type": "string"
                 },
                 {
@@ -681,7 +681,7 @@
                 "userinfo"
               ]
             },
-            "description": "Application-initiated action: offers passkey creation if the user has none (skippable). Needs a platform/virtual authenticator to complete."
+            "description": "Application-initiated action on the password (loa/low) path: after the password, offers passkey creation if the user has none (skippable). The token says acr=\u2026/loa/low, amr=[\"pwd\"]. Needs a platform/virtual authenticator to complete. Afterwards the 'Passkey (loa/high)' request logs in with the passkey."
           },
           "response": []
         },
