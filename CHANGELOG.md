@@ -12,6 +12,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dependabot config for GitHub Actions, Maven and the docker-compose image, plus README steps for
   bumping Keycloak in lockstep. (#9)
 
+### Changed
+- Test and build dependencies: JUnit 6.1.3, Jackson 2.23.1, testcontainers-keycloak 4.4.1,
+  surefire/failsafe 3.7.0. All Jackson modules are now aligned through `jackson-bom`. (#13)
+
 ## [1.1.1] - 2026-12-28
 
 ### Changed
