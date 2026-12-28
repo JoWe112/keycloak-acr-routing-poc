@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-28
+
 ### Security
 - **The `loa/high` (passkey) path no longer issues `acr=…/loa/high` after a password alone.** A
   passkey-less user used to verify with a password, was made to register a passkey, and then got
@@ -89,7 +91,8 @@ Documentation only. The provider's code is unchanged since 1.2.0.
   `auth-flow-enforcer`), the `require-passkey-enrolment` authenticator, realm import,
   docker-compose setup, Postman collection, smoke tests and integration test.
 
-[Unreleased]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.2.1...v2.0.0
 [1.2.1]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.1.0...v1.1.1
