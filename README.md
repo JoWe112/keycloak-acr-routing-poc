@@ -267,6 +267,9 @@ auth window), so the non-browser mode can't do mutual TLS here; use the browser 
 
 > Keycloak runs with `KC_HTTPS_CLIENT_AUTH=request` (certificate optional) and trusts the demo CA via
 > `KC_TRUSTSTORE_PATHS`. The `certs/` dir is git-ignored — regenerate with `scripts/gen-certs.sh`.
+> If `test_x509.py` fails with *"CA cert does not include key usage extension"*, your `certs/` were
+> made by an older `gen-certs.sh` that Python 3.13+ rejects. Regenerate them with
+> `FORCE=1 scripts/gen-certs.sh`, then `docker compose restart`.
 
 ---
 

@@ -19,6 +19,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   docker-compose image move together, pinned to `26.8.4@sha256:d6fa62cd…`. The provider is built
   against 26.8.4. (#14)
 
+### Fixed
+- `scripts/gen-certs.sh` now gives the demo CA `keyUsage` and the leaf certs `keyUsage` and
+  `authorityKeyIdentifier`, so `test_x509.py` works under Python 3.13+ strict X.509 verification.
+  Regenerate existing certs with `FORCE=1 scripts/gen-certs.sh`. (#16)
+
 ## [1.1.1] - 2026-12-28
 
 ### Changed
