@@ -6,7 +6,7 @@
 
     <groupId>it.westlund.kc</groupId>
     <artifactId>keycloak-poc-providers</artifactId>
-    <version>1.2.0</version>
+    <version>1.2.1</version>
     <packaging>jar</packaging>
     <name>Keycloak PoC providers (passkey enrolment)</name>
 
