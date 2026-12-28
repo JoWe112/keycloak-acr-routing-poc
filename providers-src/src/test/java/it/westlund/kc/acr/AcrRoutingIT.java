@@ -18,7 +18,7 @@
  * Integration test for the native ACR routing (client policies: acr-condition +
  * auth-flow-enforcer) plus the require-passkey-enrolment SPI.
  *
- * Boots a real Keycloak 26.4.7 container (the image pinned in pom.xml) with this provider mounted and the actual
+ * Boots a real Keycloak 26.8.4 container (the image pinned in pom.xml) with this provider mounted and the actual
  * poc realm imported (../realm/poc-realm.json), then drives full authorization-code
  * + PKCE logins over HTTP and asserts the resulting acr / amr claims. It proves the
  * ACR-driven routing end-to-end:

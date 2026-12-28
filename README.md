@@ -1,11 +1,11 @@
-# Keycloak 26.4 — Passkey / Password Step-up by ACR (POC)
+# Keycloak 26.8 — Passkey / Password Step-up by ACR (POC)
 
 [![CI](https://github.com/JoWe112/keycloak-acr-routing-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JoWe112/keycloak-acr-routing-poc/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Keycloak](https://img.shields.io/badge/Keycloak-26.4.7-4d4d4d.svg)](https://www.keycloak.org/)
+[![Keycloak](https://img.shields.io/badge/Keycloak-26.8.4-4d4d4d.svg)](https://www.keycloak.org/)
 [![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://adoptium.net/)
 
-A proof-of-concept Keycloak 26.4 setup where a **Postman** OAuth2 client picks its login method by
+A proof-of-concept Keycloak 26.8 setup where a **Postman** OAuth2 client picks its login method by
 requesting a Level of Authentication via `acr_values`: **password** (low), **passkey** (high), or a
 **X.509 client certificate** — which is the **default** (used when no `acr_values` is sent). Issued
 tokens carry an **`amr`** claim reflecting the method actually used.
@@ -59,7 +59,7 @@ The only remaining custom code is one small authenticator, **`require-passkey-en
 flowchart TD
     PM[Postman<br/>oauth.pstmn.io/v1/callback] -->|authorization code + PKCE| KC
 
-    subgraph KC[Keycloak 26.4 · realm 'poc']
+    subgraph KC[Keycloak 26.8 · realm 'poc']
       direction TB
       C1[client: postman<br/>ACR routed by client policies]
       C2[client: postman-cumulative<br/>browser flow → browser-stepup-cumulative]
@@ -138,7 +138,7 @@ docker compose down -v
 ### Integration test for the custom provider
 
 The SPI has a real integration test (JUnit 5 + [Testcontainers Keycloak](https://github.com/dasniko/testcontainers-keycloak)):
-it boots a genuine Keycloak 26.4.7 container with the freshly compiled provider mounted and the actual
+it boots a genuine Keycloak 26.8.4 container with the freshly compiled provider mounted and the actual
 `realm/poc-realm.json` imported, then drives authorization-code + PKCE logins and asserts the `acr` /
 `amr` claims for both the routed (`postman`) and cumulative clients.
 
@@ -154,7 +154,7 @@ The test lives at [`providers-src/src/test/java/it/westlund/kc/acr/AcrRoutingIT.
 never needs Docker; the container-based test is run separately via `scripts/it.sh`.
 
 The test's Keycloak image is pinned once, as `keycloak.image` in `providers-src/pom.xml`, to the same
-26.4.7 digest as `docker-compose.yml`, and passed to the test by failsafe. When you upgrade Keycloak,
+26.8.4 digest as `docker-compose.yml`, and passed to the test by failsafe. When you upgrade Keycloak,
 bump `keycloak.version`, `keycloak.image` and the compose image together.
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same `scripts/it.sh` on every push
@@ -273,7 +273,7 @@ auth window), so the non-browser mode can't do mutual TLS here; use the browser 
 ## Repository layout
 
 ```
-docker-compose.yml            Keycloak 26.4.7 (digest-pinned), realm import, provider + certs mount
+docker-compose.yml            Keycloak 26.8.4 (digest-pinned), realm import, provider + certs mount
 realm/poc-realm.json          Importable realm: clients, flows, ACR→LoA map, AMR mapper, user
 providers-src/                Maven project for the require-passkey-enrolment SPI (+ integration test)
 providers/keycloak-poc-providers.jar   Built provider (mounted into the container)
