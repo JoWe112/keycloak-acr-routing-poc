@@ -6,6 +6,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- `docs/porting-to-an-existing-realm.md`: an admin-console-only runbook for setting up the ACR routing
+  in an existing realm on another Keycloak. (#2)
+
 ## [1.2.0] - 2026-12-28
 
 ### Added

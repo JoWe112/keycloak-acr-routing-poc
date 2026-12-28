@@ -32,16 +32,23 @@ ACR values used throughout: `low = http://example.com/loa/low`, `high = http://e
 
 These are the only non-console items — server startup / file operations, not realm config:
 
-1. **Version ≥ 26.2** (26.4+ recommended).
+1. **Version ≥ 26.2** for native ACR routing. **26.8.x** matches the released jar (see 0.3).
 2. Start with the **`passkeys` feature**: `--features=passkeys` (or `KC_FEATURES=passkeys`).
 3. **Deploy the custom SPI** `require-passkey-enrolment`: copy `keycloak-poc-providers.jar` into
-   `/opt/keycloak/providers/`, run `kc.sh build`, restart. **Rebuild the jar from `providers-src/`
-   against the target's Keycloak version** if it isn't 26.4 (align the `keycloak-*` versions in
-   `providers-src/pom.xml`). Verify: it shows up as the authenticator **"Require passkey enrolment"**
+   `/opt/keycloak/providers/`, run `kc.sh build`, restart. The released jar is built against
+   **Keycloak 26.8.4**. If the target runs another version, **rebuild the jar from `providers-src/`
+   against it**: move all three Keycloak pins together, as described in
+   [Updating Keycloak](../README.md#updating-keycloak), and rerun the integration test. The authenticator
+   uses internal Keycloak APIs. Verify: it shows up as the authenticator **"Require passkey enrolment"**
    when you add a step to a flow (step 2).
 4. **X.509 / mTLS** (needed for the X.509 method): serve HTTPS and set `KC_HTTPS_CLIENT_AUTH=request` and
    `KC_TRUSTSTORE_PATHS=<CA that issued the client certs>`. Each X.509 user needs a client certificate
    whose **SubjectAltName e-mail = their account e-mail**.
+
+   `KC_HTTPS_CLIENT_AUTH` is a **server-wide TLS setting**: it applies to every realm on this
+   Keycloak, not just the one you're porting into. With `request`, browsers on *any* realm may show a
+   certificate picker. The PoC also does no revocation checking (CRL/OCSP). Before using X.509 for real,
+   see [Production hardening](../README.md#production-hardening).
 
 > If mTLS (0.4) isn't possible on this server, drop X.509: skip `flow-x509` and the `acr-x509` policy,
 > and set the client's Default ACR to `…/loa/high`. Password+passkey still needs the SPI (0.3) for
@@ -62,6 +69,11 @@ These are the only non-console items — server startup / file operations, not r
 **C. Required action.** Authentication → **Required actions** → find **Webauthn Register Passwordless** →
 toggle **Enabled = On**, **Default action = Off**. (Default-on would prompt enrolment on *every* login,
 including the password path; the flow triggers it per-session instead.)
+
+> **This must stay enabled.** The `require-passkey-enrolment` step fails closed (since v1.1.0). If
+> this required action is disabled or missing, a passkey-less user on the `high` path gets an error
+> page ("unexpected error") instead of a password-only login, and the server logs a warning naming
+> the action.
 
 ---
 
@@ -111,8 +123,13 @@ via each step's **⚙ / kebab → Settings** dialog.
 Because there's no console field for a custom client attribute, use a client scope to mark which clients
 get ACR routing:
 
-1. **Client scopes → Create client scope** → Name `acr-routing`, Type **Default**, Protocol
+1. **Client scopes → Create client scope** → Name `acr-routing`, **Type = None**, Protocol
    `openid-connect`, **Include in token scope = Off** (it's only a marker; add no mappers).
+
+   > **Type must be None.** The Type on this screen sets the scope's *realm-level* default. With
+   > **Default**, Keycloak attaches `acr-routing` to **every client created from then on**, so all new
+   > clients would quietly be routed, possibly to an X.509-only default. With **None**, it only reaches
+   > the clients you add it to by hand (step 5, where it's added *to that client* as Default).
 2. You'll attach it to your app client in step 5.
 
 > **Don't reuse the built-in `acr` scope for this.** Keycloak ships an `acr` client scope (it carries the
@@ -152,13 +169,18 @@ add **two conditions**, and attach the matching profile.
 
 ## 5. Your application client (Clients → your client)
 
-- **Settings:** Client type public, **Standard flow = On**; add your redirect URI; PKCE (Advanced → Proof
-  Key… = `S256`) recommended.
+- **Settings:** Client type public, **Standard flow = On**; add your redirect URI.
+- **Advanced** tab → **Proof Key for Code Exchange Code Challenge Method = `S256`**. This is **required**
+  for a public client: with no client secret, PKCE is what stops a stolen authorization code from being
+  exchanged for tokens.
 - **Client scopes** tab → **Add client scope** → pick `acr-routing` → add as **Default**. (This is what
   makes the routing policies apply to this client.)
 - **Advanced** tab → **Default ACR Values** → add `http://example.com/loa/x509` (this makes "no
   `acr_values`" default to the certificate). Use `…/loa/low` or `…/loa/high` to default to
   password/passkey instead — no flow changes needed.
+  > **On an existing app this can lock users out.** As soon as the client has both `acr-routing` and
+  > a Default ACR of `…/loa/x509`, any login without `acr_values` requires a client certificate, so
+  > users without one can no longer sign in. Roll out certificates first, or start with `…/loa/low`.
 - **DO NOT** set an *Authentication flow override → Browser* on this client. Routing works by the enforcer
   overriding the browser flow per request; an override here would fight it.
 - **AMR mapper:** Client scopes → the client's **-dedicated** scope → **Add mapper → By configuration →
@@ -252,6 +274,8 @@ Confirm the first page is the expected method. The Network tab shows the final r
 | Multi-value picks the **lowest** | policy order — must be low → high → x509 (§4) |
 | No `amr` in the token | AMR mapper missing on the client (§5) or Reference value unset on the step (§2) |
 | `acr` present but numeric/unexpected | realm ACR→LoA map missing or mismatched (§1.A) |
+| New clients get routed although you never added `acr-routing` to them | the `acr-routing` scope was created with Type **Default** (a realm default scope). Set it to **None** (§3) |
+| Passkey-less user on `high` gets "unexpected error" after the password | the **Webauthn Register Passwordless** required action is disabled; `require-passkey-enrolment` fails closed (§1.C) |
 | Routing ignored, the client's browser flow runs | the client has a **Browser flow override** set — remove it (§5) |
 | Server log shows `POLICY UNSATISFIED` + `client-attributes` **NEGATIVE** on every policy | the policies still use the PoC's `client-attributes` scoping (`acr.flow.routing`), which **can't be set from the console** — switch each policy to a `client-scopes` condition on `acr-routing` (§3, §4) |
 | `acr` always comes back `…/loa/low` even though the right method ran | the enforcer never ran, so no LoA was stamped (see the row above) — routing must actually fire; also confirm the realm map has the `…/loa/x509 → 3` row (§1.A) |
