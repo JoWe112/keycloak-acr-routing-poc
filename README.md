@@ -133,7 +133,7 @@ docker compose down -v
 ### Integration test for the custom provider
 
 The SPI has a real integration test (JUnit 5 + [Testcontainers Keycloak](https://github.com/dasniko/testcontainers-keycloak)):
-it boots a genuine Keycloak 26.4 container with the freshly compiled provider mounted and the actual
+it boots a genuine Keycloak 26.4.7 container with the freshly compiled provider mounted and the actual
 `realm/poc-realm.json` imported, then drives authorization-code + PKCE logins and asserts the `acr` /
 `amr` claims for both the routed (`postman`) and cumulative clients.
 
@@ -147,6 +147,10 @@ colima). The runner auto-detects the Docker endpoint:
 The test lives at [`providers-src/src/test/java/it/westlund/kc/acr/AcrRoutingIT.java`](providers-src/src/test/java/it/westlund/kc/acr/AcrRoutingIT.java).
 `scripts/build-provider.sh` builds the JAR with `-Dmaven.test.skip=true`, so packaging the provider
 never needs Docker; the container-based test is run separately via `scripts/it.sh`.
+
+The test's Keycloak image is pinned once, as `keycloak.image` in `providers-src/pom.xml`, to the same
+26.4.7 digest as `docker-compose.yml`, and passed to the test by failsafe. When you upgrade Keycloak,
+bump `keycloak.version`, `keycloak.image` and the compose image together.
 
 ---
 
@@ -244,7 +248,7 @@ auth window), so the non-browser mode can't do mutual TLS here; use the browser 
 ## Repository layout
 
 ```
-docker-compose.yml            Keycloak 26.4 (digest-pinned), realm import, provider + certs mount
+docker-compose.yml            Keycloak 26.4.7 (digest-pinned), realm import, provider + certs mount
 realm/poc-realm.json          Importable realm: clients, flows, ACR→LoA map, AMR mapper, user
 providers-src/                Maven project for the require-passkey-enrolment SPI (+ integration test)
 providers/keycloak-poc-providers.jar   Built provider (mounted into the container)
@@ -259,6 +263,7 @@ scripts/
   test_flow.py                Scripted auth-code+PKCE login; prints acr/amr
   test_x509.py                Scripted mutual-TLS login with alice's client cert
   verify.sh                   Run all smoke-test scenarios (incl. X.509)
+CHANGELOG.md                  Release history (Keep a Changelog)
 docs/authentication-flow.md   Deep dive: flows, the cumulative-vs-exact problem, AMR + X.509 wiring
 ```
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the custom Keycloak SPI (Condition - ACR value exact) into providers/.
+# Build the custom Keycloak SPI (require-passkey-enrolment) into providers/.
 # Uses a Maven container so no local JDK/Maven is required.
 set -euo pipefail
 cd "$(dirname "$0")/.."
