@@ -84,7 +84,19 @@ enrol a passkey onto any username.
 The one detail that matters: it adds the required action to the **authentication session**
 (`AuthenticationSessionModel.addRequiredAction`), not to the user account. A user-level required action
 would persist and re-prompt on *every* future login (including the password-only `loa/low` path); the
-session-scoped one applies to this login only, then it's gone. See
+session-scoped one applies to this login only, then it's gone.
+
+Two consequences worth knowing:
+
+- **Enrolment is mandatory, not optional.** A required action on the authentication session can't be
+  skipped, so on this path a passkey-less user who can't create a passkey (unsupported device, no
+  authenticator) can't finish the login. Use the `loa/low` path, or app-initiated `kc_action`, for an
+  optional offer.
+- **It fails closed.** If the `webauthn-register-passwordless` required action is disabled or removed
+  in the realm, Keycloak would skip it silently and let a password-only login through on `loa/high`.
+  The authenticator checks for this, logs a warning and fails the flow instead.
+
+See
 [docs/authentication-flow.md](docs/authentication-flow.md#passkey-enrolment-offer-to-create-one) for the
 full write-up, and [README.md](#production-hardening) for the internal-API caveat.
 
