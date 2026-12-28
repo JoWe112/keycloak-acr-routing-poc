@@ -4,6 +4,12 @@ All notable changes to the `require-passkey-enrolment` provider (`providers-src/
 around it are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- GitHub Actions CI workflow that runs the provider integration test on pushes to `main` and on
+  pull requests that touch the provider, the realm or the workflow. (#7)
+
 ## [1.1.1] - 2026-12-28
 
 ### Changed
@@ -33,5 +39,6 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `auth-flow-enforcer`), the `require-passkey-enrolment` authenticator, realm import,
   docker-compose setup, Postman collection, smoke tests and integration test.
 
+[Unreleased]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.1.1...HEAD
 [1.1.1]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/JoWe112/keycloak-acr-routing-poc/releases/tag/v1.1.0

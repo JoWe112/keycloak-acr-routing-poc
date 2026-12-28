@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same PR/branch cancels the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: "21"
+  JAVA_DISTRIBUTION: temurin
+
+jobs:
+  # Decides which jobs a PR needs. Jobs skipped through `if:` report success,
+  # so required checks still resolve on PRs that don't touch the provider.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read   # paths-filter lists PR files through the API
+    outputs:
+      provider: ${{ steps.filter.outputs.provider }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            provider:
+              - 'providers-src/**'
+              - 'realm/poc-realm.json'
+              - 'scripts/it.sh'
+              - '.github/workflows/ci.yml'
+
+  # Boots a real Keycloak container (image pinned in providers-src/pom.xml) with
+  # the freshly compiled provider and the real realm, then runs AcrRoutingIT.
+  integration-test:
+    name: integration-test
+    needs: changes
+    if: needs.changes.outputs.provider == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven
+          cache-dependency-path: providers-src/pom.xml
+
+      - name: Run integration test
+        run: ./scripts/it.sh
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failsafe-reports
+          path: providers-src/target/failsafe-reports/
+          retention-days: 7

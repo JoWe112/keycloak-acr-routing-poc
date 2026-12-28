@@ -1,5 +1,10 @@
 # Keycloak 26.4 — Passkey / Password Step-up by ACR (POC)
 
+[![CI](https://github.com/JoWe112/keycloak-acr-routing-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JoWe112/keycloak-acr-routing-poc/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Keycloak](https://img.shields.io/badge/Keycloak-26.4.7-4d4d4d.svg)](https://www.keycloak.org/)
+[![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://adoptium.net/)
+
 A proof-of-concept Keycloak 26.4 setup where a **Postman** OAuth2 client picks its login method by
 requesting a Level of Authentication via `acr_values`: **password** (low), **passkey** (high), or a
 **X.509 client certificate** — which is the **default** (used when no `acr_values` is sent). Issued
@@ -152,6 +157,10 @@ The test's Keycloak image is pinned once, as `keycloak.image` in `providers-src/
 26.4.7 digest as `docker-compose.yml`, and passed to the test by failsafe. When you upgrade Keycloak,
 bump `keycloak.version`, `keycloak.image` and the compose image together.
 
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same `scripts/it.sh` on every push
+to `main` and on every pull request that touches `providers-src/`, the realm file, `scripts/it.sh` or the
+workflow itself. If the test fails, the failsafe reports are uploaded as a build artifact.
+
 ---
 
 ## Configure Postman
@@ -264,6 +273,7 @@ scripts/
   test_x509.py                Scripted mutual-TLS login with alice's client cert
   verify.sh                   Run all smoke-test scenarios (incl. X.509)
 CHANGELOG.md                  Release history (Keep a Changelog)
+.github/workflows/ci.yml      CI: runs the provider integration test
 docs/authentication-flow.md   Deep dive: flows, the cumulative-vs-exact problem, AMR + X.509 wiring
 ```
 
