@@ -9,6 +9,7 @@
  *   - client `postman`:  acr/low -> password (acr=low, amr=pwd);
  *                        acr/high -> identity-first passkey; default -> X.509
  *   - client `postman-cumulative` (built-in): acr/low -> password (acr=low)
+ *   - require-passkey-enrolment fails closed when its required action is disabled
  *
  * Passkey ceremonies can't run headlessly, so the tests exercise the password
  * paths; the acr values still prove which subflow each ACR selected.
@@ -113,6 +114,28 @@ class AcrRoutingIT {
         String p = o.terminalPage().toLowerCase();
         assertTrue(p.contains("attestationobject") || p.contains("register"),
                 "passkey-less user must be sent to passkey registration");
+    }
+
+    @Test
+    void exactClient_high_registerActionDisabled_failsClosed() throws Exception {
+        // If an admin disables webauthn-register-passwordless, Keycloak would skip the
+        // session-scoped action silently and hand a passkey-less user a token on the
+        // passkey path with only a password. The SPI must refuse instead.
+        var actions = keycloak.getKeycloakAdminClient().realm(REALM).flows();
+        var registerAction = actions.getRequiredAction("webauthn-register-passwordless");
+        registerAction.setEnabled(false);
+        actions.updateRequiredAction(registerAction.getAlias(), registerAction);
+        try {
+            Outcome o = run(new Http(keycloak.getAuthServerUrl()), b64url(random(40)), "postman", ACR_HIGH);
+            assertNull(o.code(), "passkey path must not issue a code when enrolment is impossible");
+            String p = o.terminalPage().toLowerCase();
+            assertFalse(p.contains("attestationobject"), "must not render passkey registration");
+            assertTrue(p.contains("unexpected error") || p.contains("kc-error-message"),
+                    "passkey-less user must land on an error page; got: " + p);
+        } finally {
+            registerAction.setEnabled(true);
+            actions.updateRequiredAction(registerAction.getAlias(), registerAction);
+        }
     }
 
     @Test

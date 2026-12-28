@@ -10,7 +10,7 @@ routing-target flows, and how the `amr` claim is wired.
   option* below).
 - **`acr_values=http://example.com/loa/high`**: **identity-first passkey** — enter a username, then a
   passkey holder logs in with their passkey (no password), while a passkey-less user verifies with a
-  password and is offered to create a passkey. (See *Passkey enrolment* below.)
+  password and must then create a passkey. (See *Passkey enrolment* below.)
 - **`acr_values=http://example.com/loa/low`**: log in with **username + password only**.
 - Tokens carry an **`amr`** claim: `hwk` for passkey, `pwd` for password, `x509` for the certificate.
 
@@ -134,7 +134,7 @@ labels the method.
 
 Passwordless login needs an existing passkey, so a passkey-less user is bootstrapped on the default
 path itself: they identify with a username, verify with a password (because "no verification →
-register" would let anyone enrol a passkey onto any username), and are then sent to create a passkey.
+register" would let anyone enrol a passkey onto any username), and must then create a passkey.
 
 Keycloak has no in-flow passkey *registration* authenticator — enrolment runs as the
 `webauthn-register-passwordless` **required action**. The custom `require-passkey-enrolment`
@@ -142,6 +142,12 @@ authenticator triggers it, but adds it to the **authentication session**
 (`AuthenticationSessionModel.addRequiredAction`) rather than the user account. That scoping is the key
 detail: a user-level required action would persist and re-prompt on *every* subsequent login (including
 the password-only `loa/low` path); a session-scoped one applies to this login only.
+
+Because it is a required action on the authentication session, enrolment here is **mandatory**: it
+can't be skipped, so a user who can't create a passkey can't complete this login. The authenticator
+also **fails closed**: if `webauthn-register-passwordless` is disabled or missing in the realm (which
+Keycloak would otherwise skip silently, issuing a token after only a password), it logs a warning and
+fails the flow. A `null` user (which `requiresUser()` should rule out) also fails rather than succeeds.
 
 The `webauthn-register-passwordless` required action is left **enabled but not default**, so it is also
 available for the Account Console and for application-initiated enrolment

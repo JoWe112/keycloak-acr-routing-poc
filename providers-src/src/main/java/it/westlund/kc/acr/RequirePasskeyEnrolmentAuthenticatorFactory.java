@@ -67,8 +67,9 @@ public class RequirePasskeyEnrolmentAuthenticatorFactory implements Authenticato
 
     @Override
     public String getHelpText() {
-        return "If the authenticated user has no passwordless WebAuthn (passkey) credential, adds the "
-                + "webauthn-register-passwordless required action so they are prompted to create one.";
+        return "If the authenticated user has no passwordless WebAuthn (passkey) credential, requires them "
+                + "to register one (webauthn-register-passwordless) before this login completes. Enrolment "
+                + "cannot be skipped. Fails the flow if that required action is disabled.";
     }
 
     @Override
