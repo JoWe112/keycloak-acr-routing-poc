@@ -6,16 +6,17 @@
 
     <groupId>it.westlund.kc</groupId>
     <artifactId>keycloak-poc-providers</artifactId>
-    <version>1.1.0</version>
+    <version>1.1.1</version>
     <packaging>jar</packaging>
     <name>Keycloak PoC providers (passkey enrolment)</name>
 
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- Must match the running Keycloak version. -->
+        <!-- Must match the running Keycloak version. keycloak.image is the image the
+             integration test boots: same version, same digest as docker-compose.yml. -->
         <keycloak.version>26.4.7</keycloak.version>
-        <keycloak.image>quay.io/keycloak/keycloak:26.4</keycloak.image>
+        <keycloak.image>quay.io/keycloak/keycloak:26.4.7@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007</keycloak.image>
         <junit.version>5.10.2</junit.version>
         <jackson.version>2.17.1</jackson.version>
         <testcontainers-keycloak.version>4.3.1</testcontainers-keycloak.version>
@@ -95,6 +96,12 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <version>3.2.5</version>
+                <configuration>
+                    <!-- Hand the pinned image to AcrRoutingIT (it has no fallback). -->
+                    <systemPropertyVariables>
+                        <keycloak.image>${keycloak.image}</keycloak.image>
+                    </systemPropertyVariables>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>

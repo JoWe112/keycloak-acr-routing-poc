@@ -192,7 +192,7 @@ the README.
 ## Automated integration test
 
 `providers-src` ships a JUnit 5 + Testcontainers integration test
-(`AcrRoutingIT`) that boots a real Keycloak 26.4 container with the compiled provider mounted
+(`AcrRoutingIT`) that boots a real Keycloak 26.4.7 container with the compiled provider mounted
 and the actual `realm/poc-realm.json` imported, then drives authorization-code + PKCE logins and
 asserts:
 

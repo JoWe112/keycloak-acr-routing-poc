@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to the `require-passkey-enrolment` provider (`providers-src/`) and the PoC
+around it are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.1.1] - 2026-12-28
+
+### Changed
+- Moved the authenticator and factory from `it.westlund.kc.acr` to `it.westlund.kc.passkey`. The
+  provider ID (`require-passkey-enrolment`) is unchanged, so realm configuration is unaffected. (#5)
+- Use Keycloak's `WebAuthnPasswordlessRegisterFactory.PROVIDER_ID` instead of a hard-coded
+  `"webauthn-register-passwordless"`. (#5)
+- The integration test now boots `quay.io/keycloak/keycloak:26.4.7`, pinned by digest (the same one
+  `docker-compose.yml` uses), instead of the moving `26.4` tag. The image is set once in `pom.xml`. (#5)
+- Added Javadoc to the factory and full Apache-2.0 license headers. (#5)
+
+## [1.1.0] - 2026-12-28
+
+### Fixed
+- `require-passkey-enrolment` fails closed: if the `webauthn-register-passwordless` required action
+  is disabled or missing, it logs a warning and fails the flow. Before, a passkey-less user could
+  finish the `loa/high` path with only a password. (#3)
+- Calling the authenticator without a user fails (`UNKNOWN_USER`) instead of succeeding. (#3)
+
+### Changed
+- Help text and docs now say that passkey enrolment on the `loa/high` path is mandatory. (#3)
+
+## 1.0.0 - 2026-08-07 (untagged)
+
+### Added
+- Initial PoC: native ACR-based login-method routing (client policies with `acr-condition` and
+  `auth-flow-enforcer`), the `require-passkey-enrolment` authenticator, realm import,
+  docker-compose setup, Postman collection, smoke tests and integration test.
+
+[1.1.1]: https://github.com/JoWe112/keycloak-acr-routing-poc/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/JoWe112/keycloak-acr-routing-poc/releases/tag/v1.1.0

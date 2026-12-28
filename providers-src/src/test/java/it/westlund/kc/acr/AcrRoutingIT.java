@@ -1,8 +1,24 @@
 /*
+ * Copyright 2026 Joakim Westlund
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*
  * Integration test for the native ACR routing (client policies: acr-condition +
  * auth-flow-enforcer) plus the require-passkey-enrolment SPI.
  *
- * Boots a real Keycloak 26.4 container with this provider mounted and the actual
+ * Boots a real Keycloak 26.4.7 container (the image pinned in pom.xml) with this provider mounted and the actual
  * poc realm imported (../realm/poc-realm.json), then drives full authorization-code
  * + PKCE logins over HTTP and asserts the resulting acr / amr claims. It proves the
  * ACR-driven routing end-to-end:
@@ -35,6 +51,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -61,7 +78,10 @@ class AcrRoutingIT {
 
     @BeforeAll
     static void startKeycloak() {
-        keycloak = new KeycloakContainer(System.getProperty("keycloak.image", "quay.io/keycloak/keycloak:26.4"))
+        // The image is pinned once, in pom.xml, and passed in by failsafe.
+        String image = Objects.requireNonNull(System.getProperty("keycloak.image"),
+                "system property keycloak.image is not set; run via `mvn verify` (scripts/it.sh)");
+        keycloak = new KeycloakContainer(image)
                 .withProviderClassesFrom("target/classes")   // mounts the freshly compiled SPI
                 .withRealmImportFile("poc-realm.json");       // the real ../realm/poc-realm.json
         keycloak.start();
