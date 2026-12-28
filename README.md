@@ -295,6 +295,7 @@ CHANGELOG.md                  Release history (Keep a Changelog)
 .github/workflows/ci.yml      CI: runs the provider integration test
 .github/dependabot.yml        Weekly dependency update PRs (actions, Maven, compose image)
 docs/authentication-flow.md   Deep dive: flows, the cumulative-vs-exact problem, AMR + X.509 wiring
+docs/porting-to-an-existing-realm.md  Admin-console runbook to set this up on another Keycloak
 ```
 
 ### Regenerating the realm
